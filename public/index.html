@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#17202b"><title>Coincheck — US Coin Analyzer</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#101820;color:#edf2f7}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#172634,#101820);min-height:100vh}
+main{max-width:850px;margin:auto;padding:24px 16px 60px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{margin:0;font-size:30px;letter-spacing:.3px}.sub{color:#aab8c5;margin:6px 0 22px}
+.status{font-size:13px;padding:7px 10px;border:1px solid #526272;border-radius:20px;color:#c9d5df}
+.panel{background:#1b2936;border:1px solid #344555;border-radius:16px;padding:18px;margin:14px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+label{display:block;font-size:13px;color:#c4d0da;margin-bottom:6px}input,select,textarea{width:100%;padding:11px;border:1px solid #506171;border-radius:9px;background:#101a23;color:#fff;font:inherit}
+input[type=file]{padding:10px}button{border:0;border-radius:10px;padding:13px 18px;background:#d7ad62;color:#18212a;font-weight:750;font-size:15px;cursor:pointer;width:100%}button:disabled{opacity:.55;cursor:wait}
+.hint{font-size:12px;color:#9fb0bd;line-height:1.5}.preview{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}.preview img{width:115px;height:115px;object-fit:contain;background:#0d141b;border-radius:8px;border:1px solid #506171}
+#report{white-space:pre-wrap;line-height:1.6;color:#edf2f7}#error{color:#ffb6a8;white-space:pre-wrap}.hidden{display:none}
+</style></head>
+<body><main>
+<div class="top"><h1>COINCHECK</h1><div id="status" class="status">Checking service…</div></div>
+<p class="sub">US coin identification and variety screening</p>
+<section class="panel">
+<div class="grid">
+<div><label for="denom">Denomination</label><select id="denom"><option>Cent</option><option>Nickel</option><option>Dime</option><option>Quarter</option><option>Half dollar</option><option>Dollar</option><option>Other / unsure</option></select></div>
+<div><label for="year">Year</label><input id="year" inputmode="numeric" placeholder="e.g. 1960"></div>
+<div><label for="mint">Mint mark</label><select id="mint"><option value="unknown">Not sure</option><option value="none">No mint mark</option><option>D</option><option>S</option><option>P</option><option>W</option></select></div>
+</div>
+<div style="margin-top:15px"><label for="photos">Coin photos (front and/or back)</label><input id="photos" type="file" accept="image/jpeg,image/png,image/webp" capture="environment" multiple><div class="hint">Use sharp, well-lit photos. Include both sides when possible. Close-ups of the date and mint mark help.</div><div id="preview" class="preview"></div></div>
+<div style="margin-top:15px"><label for="notes">What should I check? (optional)</label><textarea id="notes" rows="2" placeholder="Example: possible doubled date, RPM, large/small date, full steps…"></textarea></div>
+<div style="margin-top:16px"><button id="go">Analyze coin</button></div>
+<p class="hint">Screening only—not a certified grade, authentication, or appraisal. Confirm important varieties with a specialist and current market references.</p>
+<div id="error" role="alert"></div>
+</section>
+<section id="result" class="panel hidden"><h2>Coin report</h2><div id="report"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);let selected=[];
+async function health(){try{const r=await fetch('/api/health');const d=await r.json();$('status').textContent=d.aiConfigured?'Service online · AI ready':'Service online · API key needed';}catch{$('status').textContent='Service status unavailable';}}
+$('photos').addEventListener('change',async e=>{selected=[];$('preview').innerHTML='';for(const f of [...e.target.files].slice(0,2)){if(!f.type.match(/^image\/(jpeg|png|webp)$/)){continue;}const data=await resizeImage(f);selected.push(data);const img=document.createElement('img');img.src='data:'+data.mediaType+';base64,'+data.data;$('preview').append(img);}});
+function resizeImage(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=reject;reader.onload=()=>{const img=new Image();img.onload=()=>{const scale=Math.min(1,1600/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.round(img.width*scale);c.height=Math.round(img.height*scale);c.getContext('2d').drawImage(img,0,0,c.width,c.height);const url=c.toDataURL('image/jpeg',.82);resolve({mediaType:'image/jpeg',data:url.split(',')[1]});};img.onerror=reject;img.src=reader.result;};reader.readAsDataURL(file);});}
+$('go').addEventListener('click',async()=>{ $('error').textContent='';$('result').classList.add('hidden');if(!selected.length){$('error').textContent='Choose at least one coin photo first.';return;}const b=$('go');b.disabled=true;b.textContent='Analyzing…';try{const r=await fetch('/api/analyze',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({images:selected,denomination:$('denom').value,year:$('year').value,mintmark:$('mint').value,notes:$('notes').value})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Analysis failed');$('report').textContent=d.report;$('result').classList.remove('hidden');}catch(e){$('error').textContent=e.message||'Could not analyze this coin.';}finally{b.disabled=false;b.textContent='Analyze coin';}});
+health();
+</script></body></html>
